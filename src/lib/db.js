@@ -14,7 +14,7 @@ if (!global.dbPool) {
     waitForConnections: true,
     connectionLimit: 10,  // Allows up to 10 simultaneous connections
     queueLimit: 0,
-    ssl: { rejectUnauthorized: true },
+    ssl: process.env.DB_SSL === 'false' ? undefined : { rejectUnauthorized: true }, // set DB_SSL=false only for a local, non-TLS database
   });
 }
 

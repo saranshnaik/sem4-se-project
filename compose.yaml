@@ -1,0 +1,44 @@
+# Alumni Connect Portal: web app + MySQL. Variables are prefixed ALUMNI_ so a local .env cannot collide with them.
+services:
+  db:
+    image: mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    # The code queries the table "Users" but the schema creates "users" (written on Windows).
+    # Case-insensitive table names make both work on Linux. This only takes effect on first initialisation.
+    command: ["--lower-case-table-names=1"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ALUMNI_DB_ROOT_PASSWORD:-dev-root-password}
+      MYSQL_DATABASE: alumni_connect_portal
+      MYSQL_USER: alumni
+      MYSQL_PASSWORD: ${ALUMNI_DB_PASSWORD:-dev-alumni-password}
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./alumni_database.sql:/docker-entrypoint-initdb.d/01-alumni_database.sql:ro   # schema + sample rows, loaded on first start
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ualumni -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+  web:
+    image: alumni-web:local   # build it first: docker build -t alumni-web:local .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${ALUMNI_PORT:-3000}:3000"
+    environment:
+      # names the app reads (src/lib/db.js, src/config/jwt.js, src/middleware.js)
+      AZURE_DB_HOST: db
+      AZURE_DB_USER: alumni
+      AZURE_DB_PASSWORD: ${ALUMNI_DB_PASSWORD:-dev-alumni-password}
+      AZURE_DB_NAME: alumni_connect_portal
+      DB_SSL: "false"   # the local MySQL container has no verifiable TLS certificate
+      JWT_SECRET: ${ALUMNI_JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+volumes:
+  dbdata:
